@@ -36,13 +36,20 @@ sealed class EditorOffsetCache {
    */
   abstract fun offsetToXY(editor: Editor, offset: Int): Point
 
-  companion object { fun new(): EditorOffsetCache = Cache() }
+  companion object {
+    fun new(): EditorOffsetCache = Cache(Uncached::xyToOffset)
 
-  private class Cache: EditorOffsetCache() {
+    // TagCanvas supplies read access on platforms that require it.
+    internal fun forPainting(): EditorOffsetCache = Cache(::convertPointToOffset)
+
+    private fun convertPointToOffset(editor: Editor, pos: Point): Int =
+      editor.logicalPositionToOffset(editor.xyToLogicalPosition(pos))
+  }
+
+  private class Cache(private val convertPoint: (Editor, Point) -> Int): EditorOffsetCache() {
     private var visibleArea: Pair<Point, Point>? = null
     private val lineToVisibleOffsetRange = Int2ObjectOpenHashMap<IntRange>()
-    private val pointToOffset =
-      Object2IntOpenHashMap<Point>().apply { defaultReturnValue(-1) }
+    private val pointToOffset = Object2IntOpenHashMap<Point>().apply { defaultReturnValue(-1) }
     private val offsetToPoint = Int2ObjectOpenHashMap<Point>()
 
     override fun visibleArea(editor: Editor): Pair<Point, Point> =
@@ -67,9 +74,9 @@ sealed class EditorOffsetCache {
     }
 
     override fun xyToOffset(editor: Editor, pos: Point): Int =
-      pointToOffset.getInt(pos).let { offset ->
+      pointToOffset.getInt(lineToVisibleOffsetRange).let { offset ->
         if (offset != -1) offset
-        else Uncached.xyToOffset(editor, pos)
+        else convertPoint(editor, pos)
           .also { pointToOffset.put(pos, it) }
       }
 
@@ -97,8 +104,7 @@ sealed class EditorOffsetCache {
       return x >= topLeft.x && y >= topLeft.y && x <= bottomRight.x && y <= bottomRight.y
     }
 
-    override fun xyToOffset(editor: Editor, pos: Point): Int =
-      read { editor.logicalPositionToOffset(editor.xyToLogicalPosition(pos)) }
+    override fun xyToOffset(editor: Editor, pos: Point): Int = read { convertPointToOffset(editor, pos) }
 
     override fun offsetToXY(editor: Editor, offset: Int): Point =
       editor.offsetToXY(offset, true, false)

@@ -51,6 +51,7 @@ sealed class AceAction: DumbAwareAction() {
         val openEditors = fem.splitters.getSelectedEditors()
           .mapNotNull { (it as? TextEditor)?.editor }
           .sortedBy { if (it === editor) 0 else 1 }
+          .ifEmpty { listOf(editor) }
         invoke(SessionManager.start(editor, openEditors))
       } catch (e: IncorrectOperationException) {
         invoke(SessionManager.start(editor))

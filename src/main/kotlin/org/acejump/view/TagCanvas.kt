@@ -19,6 +19,8 @@ import javax.swing.SwingUtilities
  */
 internal class TagCanvas(private val editor: Editor): JComponent(), CaretListener {
   private var markers: Collection<TagMarker>? = null
+  private val paintRequiresReadLock = ApplicationInfo.getInstance().build.baselineVersion < 263
+
   init {
     val contentComponent = editor.contentComponent
     contentComponent.add(this)
@@ -53,8 +55,13 @@ internal class TagCanvas(private val editor: Editor): JComponent(), CaretListene
     markers = emptyList()
   }
 
-  override fun paint(g: Graphics) =
-    read { if (!markers.isNullOrEmpty()) super.paint(g) else Unit }
+  override fun paint(g: Graphics) {
+    if (markers.isNullOrEmpty()) return
+
+    // Older platforms require read access for some editor queries.
+    // IntelliJ 2026.3 prohibits taking the lock during painting.
+    if (paintRequiresReadLock) read { super.paint(g) } else super.paint(g)
+  }
 
   override fun paintChildren(g: Graphics) {
     super.paintChildren(g)
@@ -65,7 +72,7 @@ internal class TagCanvas(private val editor: Editor): JComponent(), CaretListene
     
     val font = TagFont(editor)
 
-    val cache = EditorOffsetCache.new()
+    val cache = EditorOffsetCache.forPainting()
     val viewRange = VISIBLE_ON_SCREEN.getOffsetRange(editor, cache)
     val foldingModel = editor.foldingModel
     val occupied = mutableListOf<Rectangle>()

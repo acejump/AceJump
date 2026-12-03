@@ -90,12 +90,12 @@ internal class TextHighlighter {
    */
   private fun showSearchNotification(results: Map<Editor, IntList>,
                                      query: SearchQuery, jumpMode: JumpMode) {
-    // clear previous hint
     previousHint?.hide()
+    previousHint = null
 
-    // add notification hint to first editor
-    val editor = results.keys.first()
-    val component: JComponent = editor.component
+    val editor = results.keys.firstOrNull() ?: return
+    val component = editor.component
+    val layeredPane = component.rootPane?.layeredPane ?: return
 
     val label1 = NotificationLabel(" $jumpMode Mode:")
       .apply { font = UIUtil.getLabelFont().deriveFont(Font.BOLD) }
@@ -126,10 +126,7 @@ internal class TextHighlighter {
 
     val x = SwingUtilities.convertPoint(component, 0, 0, component).x
     val y: Int = -hint.component.preferredSize.height
-    val p = SwingUtilities.convertPoint(
-      component, x, y,
-      component.rootPane.layeredPane
-    )
+    val p = SwingUtilities.convertPoint(component, x, y, layeredPane)
 
     HintManagerImpl.getInstanceImpl().showEditorHint(
       hint,
